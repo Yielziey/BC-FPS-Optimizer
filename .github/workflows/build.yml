@@ -1,0 +1,19 @@
+name: Build Windows EXE
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Publish single-file app
+        run: dotnet publish BCFPSOptimizer.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BC-FPS-Optimizer-win64
+          path: bin/Release/net8.0-windows/win-x64/publish/BC FPS Optimizer.exe

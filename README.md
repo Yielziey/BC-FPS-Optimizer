@@ -1,0 +1,29 @@
+# BC FPS Optimizer v1.2
+
+Standalone Windows utility for safer FiveM smoothing on low-end PCs. It does not modify any FiveM server/city files and does not inject into GTA V.
+
+## Features
+
+- Smooth and Balanced presets
+- Potato preset for 4–8 GB RAM and integrated-graphics laptops
+- Safe cleanup of FiveM `cache`, `server-cache`, `server-cache-priv`, and `nui-storage`
+- Automatic FiveM detection and High process priority while the optimizer stays open
+- Saves the current Windows power plan before switching to High Performance
+- One-click restore
+- CPU, RAM, charging-state, and visible background-app diagnostics
+- RAM-based GTA V/FiveM graphics recommendations
+- Embedded Balagbag City logo in the application header
+
+## Build locally
+
+Install the .NET 8 SDK on Windows, then run:
+
+```powershell
+dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true
+```
+
+The EXE will be under `bin\Release\net8.0-windows\win-x64\publish`.
+
+## Important
+
+Close FiveM before cleaning cache. The first launch after cleanup can be slower because FiveM must rebuild and redownload disposable cache data. This tool cannot fix server-side script lag, oversized textures, thermal throttling, or insufficient hardware.
