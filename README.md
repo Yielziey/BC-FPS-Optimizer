@@ -1,4 +1,4 @@
-# Balagbag City FPS Optimizer v2.0
+# Balagbag City FPS Optimizer v2.2
 
 Standalone Windows utility for safer FiveM smoothing on low-end PCs. It does not modify any FiveM server/city files and does not inject into GTA V.
 
@@ -17,6 +17,15 @@ Standalone Windows utility for safer FiveM smoothing on low-end PCs. It does not
 - Live CPU and RAM meters with 60-second activity graph
 - Live FiveM detection and honest System Readiness score
 - Preset selector, quick-action toggles, and custom window controls
+- Functional Boost Center, Settings, and Tools navigation
+- Separate Desktop PC and Laptop settings
+- Charger warning and optional power-plan restore on exit
+- Cache-size scanner, FiveM data-folder shortcut, Task Manager shortcut, and copyable diagnostics
+- FiveM session timer and live game memory usage
+- Low-RAM and low-disk-space warnings
+- Launch FiveM and open GTA settings shortcuts
+- Smart cache cleanup showing reclaimed space
+- About panel and “Developed by Yielziey” branding
 
 ## Build locally
 

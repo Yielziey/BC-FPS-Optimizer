@@ -25,7 +25,7 @@ internal sealed class MainForm : Form
     static readonly Color Card2 = Color.FromArgb(29, 31, 37);
     static readonly Color Red = Color.FromArgb(235, 32, 54);
     static readonly Color Green = Color.FromArgb(45, 210, 116);
-    readonly Label clock = new(), cpuText = new(), ramText = new(), gameText = new(), status = new(), profileText = new();
+    readonly Label clock = new(), cpuText = new(), ramText = new(), gameText = new(), status = new(), profileText = new(), sessionText = new();
     readonly MeterBar cpuBar = new(), ramBar = new();
     readonly ReadinessGauge gauge = new();
     readonly ActivityGraph graph = new();
@@ -35,6 +35,9 @@ internal sealed class MainForm : Form
     string StateFile => Path.Combine(dataDir, "restore-state.json");
     double ramGb;
     string selectedProfile = "Smooth";
+    bool restoreOnExit, batteryWarning = true;
+    DateTime? gameSessionStarted;
+    bool gameWasRunning;
 
     public MainForm()
     {
@@ -48,6 +51,7 @@ internal sealed class MainForm : Form
         BuildUi();
         timer.Tick += (_, _) => RefreshLiveData();
         Shown += (_, _) => { ramGb = SystemMonitor.TotalRamGb(); timer.Start(); RefreshLiveData(); };
+        FormClosing += (_, _) => { if (restoreOnExit && File.Exists(StateFile)) try { RestorePowerPlan(); } catch { } };
         Paint += (_, e) => { using var p = new Pen(Color.FromArgb(150, Red), 2); e.Graphics.DrawRectangle(p, 1, 1, ClientSize.Width - 3, ClientSize.Height - 3); };
     }
 
@@ -58,11 +62,12 @@ internal sealed class MainForm : Form
         sidebar.Controls.Add(logo);
         sidebar.Controls.Add(NewLabel("BALAGBAG", 82, 25, 100, 22, 15, FontStyle.Bold));
         var city = NewLabel("CITY", 82, 47, 80, 20, 13, FontStyle.Bold); city.ForeColor = Red; sidebar.Controls.Add(city);
-        sidebar.Controls.Add(NavButton("▦   Dashboard", 112, true));
-        sidebar.Controls.Add(NavButton("⚡   Boost", 166));
-        sidebar.Controls.Add(NavButton("⚙   Settings", 220));
-        sidebar.Controls.Add(NavButton("🛠   Tools", 274));
-        var version = NewLabel("BC OPTIMIZER\nv2.0 PREMIUM", 22, 626, 145, 45, 8, FontStyle.Bold); version.ForeColor = Color.Gray; sidebar.Controls.Add(version);
+        sidebar.Controls.Add(NavButton("▦   Dashboard", 112, true, (_, _) => Activate()));
+        sidebar.Controls.Add(NavButton("⚡   Boost", 166, false, (_, _) => ShowBoostWindow()));
+        sidebar.Controls.Add(NavButton("⚙   Settings", 220, false, (_, _) => ShowSettingsWindow()));
+        sidebar.Controls.Add(NavButton("🛠   Tools", 274, false, (_, _) => ShowToolsWindow()));
+        var version = NewLabel("BC OPTIMIZER\nv2.2 PREMIUM", 22, 606, 145, 40, 8, FontStyle.Bold); version.ForeColor = Color.Gray; sidebar.Controls.Add(version);
+        var developer = NewLabel("Developed by Yielziey", 22, 658, 150, 22, 8, FontStyle.Bold); developer.ForeColor = Red; developer.Cursor = Cursors.Hand; developer.Click += (_, _) => ShowAboutWindow(); sidebar.Controls.Add(developer);
         Controls.Add(sidebar);
 
         var header = new Panel { Location = new Point(190, 1), Size = new Size(929, 82), BackColor = Color.FromArgb(15, 16, 20), Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
@@ -80,6 +85,7 @@ internal sealed class MainForm : Form
         var hero = NewCard(20, 18, 558, 300); content.Controls.Add(hero);
         hero.Controls.Add(NewLabel("FIVEM / GTA V", 22, 18, 210, 27, 16, FontStyle.Bold));
         gameText.Location = new Point(345, 18); gameText.Size = new Size(185, 28); gameText.TextAlign = ContentAlignment.MiddleRight; gameText.ForeColor = Green; hero.Controls.Add(gameText);
+        sessionText.Location = new Point(260, 48); sessionText.Size = new Size(250, 20); sessionText.TextAlign = ContentAlignment.MiddleRight; sessionText.ForeColor = Color.Gray; hero.Controls.Add(sessionText);
         gauge.Location = new Point(25, 63); gauge.Size = new Size(210, 190); hero.Controls.Add(gauge);
         profileText.Text = "PROFILE: SMOOTH MODE"; profileText.Location = new Point(260, 72); profileText.Size = new Size(250, 24); profileText.Font = new Font("Segoe UI", 12, FontStyle.Bold); profileText.ForeColor = Red; profileText.BackColor = Color.Transparent; hero.Controls.Add(profileText);
         var detail = NewLabel("Safe performance preset\nAutomatic FiveM detection\nNo DLL injection or game modification", 260, 107, 265, 70, 10); detail.ForeColor = Color.LightGray; hero.Controls.Add(detail);
@@ -112,10 +118,82 @@ internal sealed class MainForm : Form
         var note = NewLabel("Tip: Keep laptops plugged in while playing FiveM.", 20, 208, 430, 20, 9); note.ForeColor = Color.FromArgb(255, 190, 65); actions.Controls.Add(note);
     }
 
-    Button NavButton(string text, int y, bool active = false)
+    Button NavButton(string text, int y, bool active, EventHandler click)
     {
         var b = new Button { Text = text, Location = new Point(12, y), Size = new Size(166, 44), FlatStyle = FlatStyle.Flat, TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(14, 0, 0, 0), ForeColor = active ? Color.White : Color.Gray, BackColor = active ? Color.FromArgb(72, 23, 31) : Color.Transparent, Cursor = Cursors.Hand };
-        b.FlatAppearance.BorderSize = 0; if (active) b.FlatAppearance.MouseOverBackColor = Color.FromArgb(85, 25, 34); return b;
+        b.FlatAppearance.BorderSize = 0; if (active) b.FlatAppearance.MouseOverBackColor = Color.FromArgb(85, 25, 34); b.Click += click; return b;
+    }
+
+    Form FeatureWindow(string title, int width = 680, int height = 510)
+    {
+        var f = new Form { Text = title, Size = new Size(width, height), StartPosition = FormStartPosition.CenterParent, BackColor = Bg, ForeColor = Color.White, Font = Font, FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false };
+        var h = NewLabel(title.ToUpperInvariant(), 25, 20, width - 70, 38, 20, FontStyle.Bold); h.ForeColor = Red; f.Controls.Add(h); return f;
+    }
+
+    void ShowBoostWindow()
+    {
+        using var f = FeatureWindow("Boost Center");
+        f.Controls.Add(NewLabel("Choose a safe performance profile", 28, 72, 400, 25, 11, FontStyle.Bold));
+        var combo = new ComboBox { Location = new Point(28, 108), Size = new Size(590, 36), DropDownStyle = ComboBoxStyle.DropDownList, BackColor = Card2, ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
+        combo.Items.AddRange(["Potato Mode — 4–8 GB / iGPU", "Smooth Mode — Recommended", "Balanced — No cache cleanup"]); combo.SelectedIndex = selectedProfile == "Potato" ? 0 : selectedProfile == "Balanced" ? 2 : 1; f.Controls.Add(combo);
+        var clean = new CheckBox { Text = "Clean safe FiveM cache before boost", Location = new Point(28, 170), Size = new Size(400, 28), Checked = cacheToggle.Checked, ForeColor = Color.White };
+        var priority = new CheckBox { Text = "Automatically apply High priority when FiveM opens", Location = new Point(28, 208), Size = new Size(450, 28), Checked = autoPriority.Checked, ForeColor = Color.White };
+        f.Controls.Add(clean); f.Controls.Add(priority);
+        var info = NewLabel("Potato: lowest visual workload guidance\nSmooth: best default for most PCs\nBalanced: keeps caches and applies lighter optimization", 28, 260, 590, 78, 10); info.ForeColor = Color.Silver; f.Controls.Add(info);
+        var apply = ActionButton("APPLY BOOST", 28, 365, 590, 50); apply.Click += async (_, _) => { selectedProfile = combo.SelectedIndex == 0 ? "Potato" : combo.SelectedIndex == 2 ? "Balanced" : "Smooth"; cacheToggle.Checked = clean.Checked; autoPriority.Checked = priority.Checked; profileText.Text = $"PROFILE: {selectedProfile.ToUpper()} MODE"; await OptimizeSelected(); f.Close(); }; f.Controls.Add(apply);
+        f.ShowDialog(this);
+    }
+
+    void ShowSettingsWindow()
+    {
+        using var f = FeatureWindow("PC & Laptop Settings", 760, 570);
+        bool laptop = SystemInformation.PowerStatus.BatteryChargeStatus != BatteryChargeStatus.NoSystemBattery;
+        var tabs = new TabControl { Location = new Point(25, 72), Size = new Size(694, 420), Appearance = TabAppearance.Normal };
+        var desktop = new TabPage("DESKTOP PC") { BackColor = Card, ForeColor = Color.White, Padding = new Padding(20) };
+        var lap = new TabPage("LAPTOP") { BackColor = Card, ForeColor = Color.White, Padding = new Padding(20) };
+        tabs.TabPages.Add(desktop); tabs.TabPages.Add(lap); tabs.SelectedTab = laptop ? lap : desktop;
+        desktop.Controls.Add(NewLabel("Desktop performance settings", 20, 20, 400, 30, 15, FontStyle.Bold));
+        var dPriority = new CheckBox { Text = "Automatic FiveM High process priority", Location = new Point(22, 75), Size = new Size(420, 28), Checked = autoPriority.Checked };
+        var dCache = new CheckBox { Text = "Clean safe cache when applying Smooth/Potato", Location = new Point(22, 115), Size = new Size(450, 28), Checked = cacheToggle.Checked };
+        desktop.Controls.Add(dPriority); desktop.Controls.Add(dCache);
+        desktop.Controls.Add(NewLabel("Recommended for dedicated-GPU PCs: Smooth Mode, MSAA Off,\nExtended Graphics Off, and background apps closed.", 22, 175, 590, 60, 10));
+        var dSave = ActionButton("SAVE DESKTOP SETTINGS", 22, 285, 610, 44); dSave.Click += (_, _) => { autoPriority.Checked = dPriority.Checked; cacheToggle.Checked = dCache.Checked; status.Text = "●  Desktop settings saved for this session"; }; desktop.Controls.Add(dSave);
+        lap.Controls.Add(NewLabel("Laptop performance & battery settings", 20, 20, 500, 30, 15, FontStyle.Bold));
+        var warn = new CheckBox { Text = "Warn me when optimizing while unplugged", Location = new Point(22, 75), Size = new Size(430, 28), Checked = batteryWarning };
+        var restore = new CheckBox { Text = "Restore previous power plan when optimizer closes", Location = new Point(22, 115), Size = new Size(470, 28), Checked = restoreOnExit };
+        var lPriority = new CheckBox { Text = "Automatic FiveM High process priority", Location = new Point(22, 155), Size = new Size(420, 28), Checked = autoPriority.Checked };
+        lap.Controls.Add(warn); lap.Controls.Add(restore); lap.Controls.Add(lPriority);
+        var powerState = SystemInformation.PowerStatus.PowerLineStatus == PowerLineStatus.Online ? "PLUGGED IN — performance mode available" : "ON BATTERY — plug in for steadier FPS";
+        var powerLabel = NewLabel("Current status: " + powerState, 22, 215, 590, 25, 10, FontStyle.Bold); powerLabel.ForeColor = SystemInformation.PowerStatus.PowerLineStatus == PowerLineStatus.Online ? Green : Color.Orange; lap.Controls.Add(powerLabel);
+        var lSave = ActionButton("SAVE LAPTOP SETTINGS", 22, 285, 610, 44); lSave.Click += (_, _) => { batteryWarning = warn.Checked; restoreOnExit = restore.Checked; autoPriority.Checked = lPriority.Checked; status.Text = "●  Laptop settings saved for this session"; }; lap.Controls.Add(lSave);
+        f.Controls.Add(tabs); f.ShowDialog(this);
+    }
+
+    void ShowToolsWindow()
+    {
+        using var f = FeatureWindow("FiveM Tools", 720, 560);
+        var cacheInfo = NewLabel("FiveM disposable cache: scanning…", 28, 72, 620, 28, 11, FontStyle.Bold); f.Controls.Add(cacheInfo);
+        f.Shown += async (_, _) => { long bytes = await Task.Run(GetCacheSize); cacheInfo.Text = $"FiveM disposable cache: {FormatBytes(bytes)}"; };
+        var clean = ActionButton("CLEAN SAFE CACHE", 28, 125, 300, 48); clean.Click += async (_, _) => { await CleanCacheOnly(); cacheInfo.Text = "FiveM disposable cache: cleaned"; }; f.Controls.Add(clean);
+        var folder = SmallButton("OPEN FIVEM DATA FOLDER", 348, 125, 300); folder.Click += (_, _) => OpenFiveMDataFolder(); f.Controls.Add(folder);
+        var graphics = SmallButton("GRAPHICS GUIDE", 28, 200, 300); graphics.Click += (_, _) => ShowGraphicsGuide(); f.Controls.Add(graphics);
+        var diagnostic = SmallButton("COPY PC DIAGNOSTICS", 348, 200, 300); diagnostic.Click += (_, _) => CopyDiagnostics(); f.Controls.Add(diagnostic);
+        var launch = SmallButton("LAUNCH FIVEM", 28, 275, 300); launch.Click += (_, _) => LaunchFiveM(); f.Controls.Add(launch);
+        var gtaSettings = SmallButton("OPEN GTA SETTINGS", 348, 275, 300); gtaSettings.Click += (_, _) => OpenGtaSettings(); f.Controls.Add(gtaSettings);
+        var restore = SmallButton("RESTORE POWER PLAN", 28, 340, 300); restore.Click += async (_, _) => await RestoreMode(); f.Controls.Add(restore);
+        var taskManager = SmallButton("OPEN TASK MANAGER", 348, 340, 300); taskManager.Click += (_, _) => Process.Start(new ProcessStartInfo("taskmgr.exe") { UseShellExecute = true }); f.Controls.Add(taskManager);
+        var safety = NewLabel("Safety: Only disposable FiveM cache folders are removed.\nNo DLL injection, city-file editing, or anti-cheat bypass.", 28, 420, 620, 55, 9); safety.ForeColor = Color.Silver; f.Controls.Add(safety);
+        f.ShowDialog(this);
+    }
+
+    void ShowAboutWindow()
+    {
+        using var f = FeatureWindow("About BC FPS Optimizer", 610, 430);
+        var logo = new PictureBox { Location = new Point(34, 78), Size = new Size(125, 125), SizeMode = PictureBoxSizeMode.Zoom, Image = LoadEmbeddedLogo() }; f.Controls.Add(logo);
+        f.Controls.Add(NewLabel("BALAGBAG CITY\nFPS OPTIMIZER v2.2", 190, 82, 350, 65, 18, FontStyle.Bold));
+        var dev = NewLabel("Developed by Yielziey", 192, 155, 300, 26, 11, FontStyle.Bold); dev.ForeColor = Red; f.Controls.Add(dev);
+        var info = NewLabel("A safe standalone Windows utility designed to help FiveM users reduce avoidable stuttering and prepare their PC before gaming.\n\nNo affiliation with Rockstar Games or Cfx.re.", 35, 235, 520, 100, 10); info.ForeColor = Color.Silver; f.Controls.Add(info);
+        f.ShowDialog(this);
     }
 
     Button WindowButton(string text, int x, EventHandler click) { var b = new Button { Text = text, Location = new Point(x, 13), Size = new Size(40, 40), FlatStyle = FlatStyle.Flat, ForeColor = Color.Silver, BackColor = Color.Transparent, Font = new Font("Segoe UI", 16) }; b.FlatAppearance.BorderSize = 0; b.Click += click; return b; }
@@ -133,6 +211,8 @@ internal sealed class MainForm : Form
 
     async Task OptimizeSelected()
     {
+        if (batteryWarning && SystemInformation.PowerStatus.BatteryChargeStatus != BatteryChargeStatus.NoSystemBattery && SystemInformation.PowerStatus.PowerLineStatus == PowerLineStatus.Offline)
+            MessageBox.Show("Your laptop is running on battery. Plug it in before gaming for steadier CPU/GPU performance.", "Laptop is unplugged", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         if (selectedProfile != "Balanced" && cacheToggle.Checked && IsFiveMRunning()) { MessageBox.Show("Close FiveM before cache cleanup, then try again.", "FiveM is running", MessageBoxButtons.OK, MessageBoxIcon.Information); return; }
         status.Text = "●  Applying safe optimizations…";
         try
@@ -146,7 +226,7 @@ internal sealed class MainForm : Form
     async Task CleanCacheOnly()
     {
         if (IsFiveMRunning()) { MessageBox.Show("Close FiveM before cleaning its cache.", "FiveM is running", MessageBoxButtons.OK, MessageBoxIcon.Information); return; }
-        try { await Task.Run(CleanFiveMCache); status.Text = "●  Safe FiveM cache cleaned"; } catch (Exception ex) { status.Text = "●  " + ex.Message; }
+        try { long before = await Task.Run(GetCacheSize); await Task.Run(CleanFiveMCache); status.Text = $"●  Safe cache cleaned • {FormatBytes(before)} freed"; } catch (Exception ex) { status.Text = "●  " + ex.Message; }
     }
 
     async Task RestoreMode()
@@ -160,14 +240,30 @@ internal sealed class MainForm : Form
         clock.Text = $"{DateTime.Now:h:mm:ss tt}\n{Process.GetProcesses().Length} processes";
         cpuText.Text = $"{cpu:0}%"; ramText.Text = $"{used:0}% of {ramGb:0.#} GB";
         cpuBar.Value = (float)cpu; ramBar.Value = (float)used; graph.Add((float)cpu, (float)used);
+        if (running && !gameWasRunning) gameSessionStarted = DateTime.Now;
+        if (!running && gameWasRunning) gameSessionStarted = null;
+        gameWasRunning = running;
+        double gameRam = GetFiveMMemoryGb();
         gameText.Text = running ? "● FIVEM RUNNING" : "○ FIVEM OFFLINE"; gameText.ForeColor = running ? Green : Color.Gray;
+        sessionText.Text = running && gameSessionStarted.HasValue ? $"Session {DateTime.Now - gameSessionStarted.Value:hh\\:mm\\:ss} • {gameRam:0.0} GB RAM" : "Waiting for FiveM";
         if (running && autoPriority.Checked) { SetGamePriority(); status.Text = "●  FiveM detected • High priority active"; }
+        if (used >= 92) status.Text = "⚠  RAM usage is very high • Close unnecessary background apps";
+        else if (GetSystemDriveFreeGb() < 10) status.Text = "⚠  Low system-drive space • Keep at least 10 GB free";
         int readiness = (int)Math.Clamp(100 - cpu * .25 - used * .18 + (SystemInformation.PowerStatus.PowerLineStatus == PowerLineStatus.Online ? 8 : 0), 35, 98); gauge.Score = readiness;
     }
 
     bool IsFiveMRunning() => Process.GetProcesses().Any(p => p.ProcessName.Contains("FiveM", StringComparison.OrdinalIgnoreCase) || p.ProcessName.Equals("GTA5", StringComparison.OrdinalIgnoreCase));
+    double GetFiveMMemoryGb() { try { return Process.GetProcesses().Where(p => p.ProcessName.Contains("FiveM", StringComparison.OrdinalIgnoreCase) || p.ProcessName.Equals("GTA5", StringComparison.OrdinalIgnoreCase)).Sum(p => (double)p.WorkingSet64) / 1073741824d; } catch { return 0; } }
+    static double GetSystemDriveFreeGb() { try { string root = Path.GetPathRoot(Environment.SystemDirectory)!; return new DriveInfo(root).AvailableFreeSpace / 1073741824d; } catch { return 0; } }
     void SetGamePriority() { foreach (var p in Process.GetProcesses().Where(p => p.ProcessName.Contains("FiveM", StringComparison.OrdinalIgnoreCase) || p.ProcessName.Equals("GTA5", StringComparison.OrdinalIgnoreCase))) try { p.PriorityClass = ProcessPriorityClass.High; } catch { } }
     void CleanFiveMCache() { var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FiveM", "FiveM.app", "data"); foreach (var name in new[] { "cache", "server-cache", "server-cache-priv", "nui-storage" }) { var path = Path.Combine(root, name); if (Directory.Exists(path)) Directory.Delete(path, true); } }
+    string FiveMDataPath() => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FiveM", "FiveM.app", "data");
+    long GetCacheSize() { long total = 0; foreach (var name in new[] { "cache", "server-cache", "server-cache-priv", "nui-storage" }) { var path = Path.Combine(FiveMDataPath(), name); if (!Directory.Exists(path)) continue; try { total += Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories).Sum(x => new FileInfo(x).Length); } catch { } } return total; }
+    static string FormatBytes(long bytes) { string[] units = ["B", "KB", "MB", "GB"]; double size = bytes; int unit = 0; while (size >= 1024 && unit < units.Length - 1) { size /= 1024; unit++; } return $"{size:0.##} {units[unit]}"; }
+    void OpenFiveMDataFolder() { var path = FiveMDataPath(); if (!Directory.Exists(path)) { MessageBox.Show("FiveM data folder was not found on this PC.", "Folder not found", MessageBoxButtons.OK, MessageBoxIcon.Information); return; } Process.Start(new ProcessStartInfo("explorer.exe", path) { UseShellExecute = true }); }
+    void LaunchFiveM() { try { Process.Start(new ProcessStartInfo("fivem://") { UseShellExecute = true }); } catch { MessageBox.Show("FiveM could not be launched. Open it from your normal shortcut.", "Launch failed", MessageBoxButtons.OK, MessageBoxIcon.Information); } }
+    void OpenGtaSettings() { var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Rockstar Games", "GTA V"); if (!Directory.Exists(path)) { MessageBox.Show("GTA V settings folder was not found.", "Folder not found", MessageBoxButtons.OK, MessageBoxIcon.Information); return; } Process.Start(new ProcessStartInfo("explorer.exe", path) { UseShellExecute = true }); }
+    void CopyDiagnostics() { string type = SystemInformation.PowerStatus.BatteryChargeStatus == BatteryChargeStatus.NoSystemBattery ? "Desktop PC" : "Laptop"; string report = $"BC FPS Optimizer Diagnostics\nDeveloped by Yielziey\nDevice: {type}\nCPU: {Environment.GetEnvironmentVariable("PROCESSOR_IDENTIFIER")}\nRAM: {ramGb:0.#} GB\nWindows: {Environment.OSVersion.VersionString}\nPower: {SystemInformation.PowerStatus.PowerLineStatus}\nSystem drive free: {GetSystemDriveFreeGb():0.#} GB\nFiveM: {(IsFiveMRunning() ? "Running" : "Offline")}\nFiveM RAM: {GetFiveMMemoryGb():0.0} GB\nProcesses: {Process.GetProcesses().Length}\nCache: {FormatBytes(GetCacheSize())}"; Clipboard.SetText(report); MessageBox.Show("PC diagnostics copied to clipboard. You can paste it when asking for support.", "Diagnostics copied", MessageBoxButtons.OK, MessageBoxIcon.Information); }
     void SavePowerPlan() { Directory.CreateDirectory(dataDir); if (File.Exists(StateFile)) return; var output = RunPowerCfg("/getactivescheme"); var guid = System.Text.RegularExpressions.Regex.Match(output, @"[0-9a-fA-F-]{36}").Value; File.WriteAllText(StateFile, JsonSerializer.Serialize(new OptimizerState { PreviousPowerScheme = guid, AppliedAt = DateTime.Now })); }
     void SetHighPerformance() => RunPowerCfg("/setactive SCHEME_MIN");
     void RestorePowerPlan() { if (!File.Exists(StateFile)) throw new InvalidOperationException("No saved power plan was found."); var state = JsonSerializer.Deserialize<OptimizerState>(File.ReadAllText(StateFile)); if (string.IsNullOrWhiteSpace(state?.PreviousPowerScheme)) throw new InvalidOperationException("Saved power plan is invalid."); RunPowerCfg("/setactive " + state.PreviousPowerScheme); File.Delete(StateFile); }

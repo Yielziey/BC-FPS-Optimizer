@@ -8,7 +8,7 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AssemblyName>BC FPS Optimizer</AssemblyName>
     <RootNamespace>BCFPSOptimizer</RootNamespace>
-    <Version>2.0.0</Version>
+    <Version>2.2.0</Version>
     <PublishSingleFile>true</PublishSingleFile>
     <SelfContained>true</SelfContained>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
