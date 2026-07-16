@@ -6,7 +6,7 @@ internal sealed class MeterBar : Control
 {
     float value;
     public float Value { get => value; set { this.value = Math.Clamp(value, 0, 100); Invalidate(); } }
-    protected override void OnPaint(PaintEventArgs e) { e.Graphics.SmoothingMode = SmoothingMode.AntiAlias; using var bg = new SolidBrush(Color.FromArgb(53, 55, 63)); using var fill = new LinearGradientBrush(ClientRectangle, Color.FromArgb(235, 32, 54), Color.FromArgb(255, 74, 87), 0); e.Graphics.FillRoundedRectangle(bg, ClientRectangle, 6); var r = new Rectangle(0, 0, (int)(Width * value / 100), Height); if (r.Width > 1) e.Graphics.FillRoundedRectangle(fill, r, 6); }
+    protected override void OnPaint(PaintEventArgs e) { e.Graphics.SmoothingMode = SmoothingMode.AntiAlias; using var bg = new SolidBrush(Color.FromArgb(53, 55, 63)); using var fill = new LinearGradientBrush(ClientRectangle, Color.FromArgb(235, 32, 54), Color.FromArgb(255, 74, 87), 0f);; e.Graphics.FillRoundedRectangle(bg, ClientRectangle, 6); var r = new Rectangle(0, 0, (int)(Width * value / 100), Height); if (r.Width > 1) e.Graphics.FillRoundedRectangle(fill, r, 6); }
 }
 
 internal sealed class ToggleSwitch : CheckBox
